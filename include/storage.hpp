@@ -18,17 +18,19 @@
 #include <iomanip>
 #include <sstream>
 
+namespace fs = std::filesystem;
+
 class StorageManager
 {
-  std::filesystem::path HOME;
-  std::filesystem::path storageDirectory;
-  std::filesystem::path dataDirectory;
+  fs::path HOME;
+  fs::path storageDirectory;
+  fs::path dataDirectory;
 
   std::chrono::hours timeSpan{1};
-  std::filesystem::path currentPeriodDirectory;
+  fs::path currentPeriodDirectory;
   std::chrono::system_clock::time_point currentPeriod;
 
-  std::filesystem::path getHomeDirectory()
+  fs::path getHomeDirectory()
   {
 #ifdef _WIN32
     DWORD bufferSize = GetEnvironmentVariableW(L"USERPROFILE", nullptr, 0);
@@ -44,7 +46,7 @@ class StorageManager
       throw std::runtime_error("Could not read USERPROFILE");
     }
 
-    return std::filesystem::path{buffer.data()};
+    return fs::path{buffer.data()};
 #else
     const char *home_env = std::getenv("HOME");
 
@@ -80,14 +82,14 @@ class StorageManager
     currentPeriodDirectory = dataDirectory / getHourFolder();
   }
 
-  bool directoryExists(std::filesystem::path &directory)
+  bool directoryExists(fs::path &directory)
   {
-    return std::filesystem::exists(directory);
+    return fs::exists(directory);
   }
 
-  void createDirectories(std::filesystem::path &directory)
+  void createDirectories(fs::path &directory)
   {
-    std::filesystem::create_directories(directory);
+    fs::create_directories(directory);
   }
 
   void initialize()
@@ -135,7 +137,7 @@ class StorageManager
     return false;
   }
 
-  std::filesystem::path getHourFolder()
+  fs::path getHourFolder()
   {
     std::time_t periodStart = std::chrono::system_clock::to_time_t(currentPeriod);
     std::time_t periodEnd = periodStart + std::chrono::duration_cast<std::chrono::seconds>(timeSpan).count();
@@ -162,7 +164,7 @@ class StorageManager
 
 public:
   StorageManager(
-      std::filesystem::path _storageDirectory = "ActivityRecorder",
+      fs::path _storageDirectory = "ActivityRecorder",
       std::chrono::hours _timeSpan = std::chrono::hours{1})
       : timeSpan(_timeSpan)
   {
@@ -186,7 +188,7 @@ public:
     rotate();
     initialize();
 
-    std::filesystem::path filePath = currentPeriodDirectory / fileName;
+    fs::path filePath = currentPeriodDirectory / fileName;
 
     std::ofstream file(filePath, std::ios::app);
     if (!file)
