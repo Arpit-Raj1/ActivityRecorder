@@ -52,6 +52,13 @@ std::string getHour(tm currentTime = getLocalTimestamp())
   return currentDate.str();
 }
 
+auto getFakeNow(int hh = 14, int mm = 59, int yy = 2026, ch::month mn = ch::month{std::chrono::December}, unsigned int dy = 11)
+{
+  ch::year_month_day date{ch::year{yy}, mn, ch::day{dy}};
+  const auto localStart = ch::local_days{date} + ch::hours{hh} + ch::minutes{mm};
+  return ch::current_zone()->to_sys(localStart);
+}
+
 const std::string getPeriodDirectoryName(tm &time, int period=1)
 {
   int hh = time.tm_hour;
@@ -124,25 +131,21 @@ void saveTextWritesContentToFile(const std::string &textFile, const std::string 
   fs::remove_all(tempPath);
 }
 
-void saveTextAppendsContentToFile(const std::string &textFile, std::vector<std::string> &keyPresses)
+void saveTextAppendsContentToFile(const std::string &textFile, std::vector<std::string> &texts)
 {
+  auto fakeNow = getFakeNow();
+
   fs::path tempPath = getTempPath();
-  StorageManager storageManager = StorageManager{tempPath};
-  bool allDone = true;
+  StorageManager storageManager = StorageManager{tempPath, ch::hours{1}, [&fakeNow] {return fakeNow;}};
 
-  // To be implemented later
-  // keyPresses = transform(keyPresses)
-
-  for(auto &text : keyPresses)
+  for(auto &text : texts)
   {
-    bool result = storageManager.saveText(textFile, text);
-    if (!result)
-    {
-      allDone = false;
+    try {
+      bool result = storageManager.saveText(textFile, text + "\n");
+    } catch (const std::runtime_error &e) {
+      std::cerr<<e.what();
     }
   }
-
-  assert(allDone);
 
   fs::path filePath;
 
@@ -155,27 +158,36 @@ void saveTextAppendsContentToFile(const std::string &textFile, std::vector<std::
     }
   }
 
-  assert(fs::exists(filePath));
-
   std::ifstream file(filePath, std::ios::binary);
-    if (!file.is_open())
+  if (!file.is_open())
+  {
+    std::cerr<<"failed to open "<< filePath <<"\n";
+    fs::remove_all(tempPath);
+    assert(false);
+  }
+
+  std::string actual;
+  int i = 0;
+  while(std::getline(file, actual))
+  {
+    if (i >= texts.size())
     {
-      std::cerr<<"failed to open "<< filePath <<"\n";
+      file.close();
+      fs::remove_all(tempPath);
       assert(false);
     }
-    else
+
+    if (actual != texts[i++])
     {
-      std::string actual;
-      int index = 0;
-      while(std::getline(file, actual))
-      {
-        assert(actual == keyPresses[index++]);
-      }
-
       file.close();
+      fs::remove_all(tempPath);
+      assert(false);
     }
+  }
 
-    fs::remove_all(tempPath);
+  file.close();
+  fs::remove_all(tempPath);
+  assert(i == texts.size());
 }
 
 void zeroPeriodInitiallization()
@@ -270,7 +282,7 @@ void periodDirectoryCheck(int period = 1)
 
 void rotationDayRollover()
 {
-  auto fakeNow = ch::system_clock::now();
+  auto fakeNow = getFakeNow();
   fs::path tempPath = getTempPath();
 
   const std::string fileName = "file.txt";
@@ -303,10 +315,7 @@ void rotationDayRollover()
 
 void rotationHourRollover()
 {
-  ch::year_month_day date{ch::year{2026}, ch::December, ch::day{11}};
-  const auto localStart = ch::local_days{date} + ch::hours{14} + ch::minutes{59};
-  auto fakeNow = ch::current_zone()->to_sys(localStart);
-
+  auto fakeNow = getFakeNow();
   fs::path tempPath = getTempPath();
 
 
@@ -330,9 +339,7 @@ void rotationHourRollover()
 
 void rotationMidnightRollover()
 {
-  ch::year_month_day date{ch::year{2026}, ch::December, ch::day{11}};
-  const auto localStart = ch::local_days{date} + ch::hours{23} + ch::minutes{59};
-  auto fakeNow = ch::current_zone()->to_sys(localStart);
+  auto fakeNow = getFakeNow(23, 59);
 
   fs::path tempPath = getTempPath();
 
@@ -366,9 +373,7 @@ void rotationMidnightRollover()
 
 void rotationMissedPeriodRollover()
 {
-  ch::year_month_day date{ch::year{2026}, ch::December, ch::day{11}};
-  const auto localStart = ch::local_days{date} + ch::hours{14} + ch::minutes{59};
-  auto fakeNow = ch::current_zone()->to_sys(localStart);
+  auto fakeNow = getFakeNow();
 
   fs::path tempPath = getTempPath();
 
@@ -409,9 +414,7 @@ void rotationMissedPeriodRollover()
 
 void rotationFiveHourPeriodRollover()
 {
-  ch::year_month_day date{ch::year{2026}, ch::December, ch::day{11}};
-  const auto localStart = ch::local_days{date} + ch::hours{23} + ch::minutes{59};
-  auto fakeNow = ch::current_zone()->to_sys(localStart);
+  auto fakeNow = getFakeNow(23, 59);
 
   fs::path tempPath = getTempPath();
 
@@ -465,6 +468,6 @@ int main()
 
 
   saveTextWritesContentToFile("text.txt", "text");
-  std::vector<std::string> keyPresses = {"A", "B", "C", "D", "ENTER"};
-  // saveTextAppendsContentToFile("text.txt", keyPresses);
+  std::vector<std::string> texts = {"Apple ", "Ball ", "chair", "Dumb", "ENTER"};
+  saveTextAppendsContentToFile("text.txt", texts);
 }

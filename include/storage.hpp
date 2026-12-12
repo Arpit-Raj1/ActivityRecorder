@@ -1,3 +1,4 @@
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -19,6 +20,8 @@
 #include <sstream>
 
 namespace fs = std::filesystem;
+namespace ch = std::chrono;
+using ClockReader = std::function<ch::system_clock::time_point()>;
 
 class StorageManager
 {
@@ -26,9 +29,13 @@ class StorageManager
   fs::path storageDirectory;
   fs::path dataDirectory;
 
-  std::chrono::hours timeSpan{1};
+  ch::hours timeSpan{1};
   fs::path currentPeriodDirectory;
-  std::chrono::system_clock::time_point currentPeriod;
+  ch::system_clock::time_point currentPeriod;
+
+  ClockReader readClock;
+
+
 
   fs::path getHomeDirectory()
   {
@@ -61,8 +68,8 @@ class StorageManager
 
   void updateCurrentPeriod()
   {
-    using namespace std::chrono;
-    auto now = system_clock::now();
+    using namespace ch;
+    auto now = readClock();
 
     auto zone = current_zone();
     auto localNow = zone->to_local(now);
@@ -114,15 +121,15 @@ class StorageManager
     if (diff < 0)
       return false;
 
-    long span = std::chrono::duration_cast<std::chrono::seconds>(timeSpan).count();
+    long span = ch::duration_cast<ch::seconds>(timeSpan).count();
 
     return (diff < span);
   }
 
   bool shouldRotate()
   {
-    std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::time_t time = std::chrono::system_clock::to_time_t(currentPeriod);
+    std::time_t currentTime = ch::system_clock::to_time_t(readClock());
+    std::time_t time = ch::system_clock::to_time_t(currentPeriod);
 
     if (!isSameDate(currentTime, time))
     {
@@ -139,8 +146,8 @@ class StorageManager
 
   fs::path getHourFolder()
   {
-    std::time_t periodStart = std::chrono::system_clock::to_time_t(currentPeriod);
-    std::time_t periodEnd = periodStart + std::chrono::duration_cast<std::chrono::seconds>(timeSpan).count();
+    std::time_t periodStart = ch::system_clock::to_time_t(currentPeriod);
+    std::time_t periodEnd = periodStart + ch::duration_cast<ch::seconds>(timeSpan).count();
 
     std::stringstream ss;
     ss << std::put_time(std::localtime(&periodStart), "%Y%m%d/%H");
@@ -165,12 +172,14 @@ class StorageManager
 public:
   StorageManager(
       fs::path _storageDirectory = "ActivityRecorder",
-      std::chrono::hours _timeSpan = std::chrono::hours{1})
-      : timeSpan(_timeSpan)
+      ch::hours _timeSpan = ch::hours{1},
+      ClockReader _clock = ch::system_clock::now)
+      : timeSpan(_timeSpan),
+        readClock(_clock)
   {
-    if (timeSpan <= std::chrono::hours{0})
+    if (timeSpan <= ch::hours{0})
     {
-      throw std::runtime_error("timeSpan cant be 0 or less than 0.");
+      throw std::runtime_error("timeSpan can't be 0 or less than 0.");
     }
     HOME = getHomeDirectory();
 
